@@ -7,10 +7,9 @@
 <meta name="referrer" content="no-referrer">
 <title>Wetterbericht</title>
 <style>
-  :root { font-size: 15px; }
-  @media (min-width: 1300px) { :root { font-size: 19px; } }
-  @media (min-width: 1700px) { :root { font-size: 24px; } }
-  @media (min-width: 2400px) { :root { font-size: 34px; } }
+  :root { font-size: 1.3vw; }
+  @media (max-width: 850px) { :root { font-size: 11px; } }
+  @media (min-width: 2600px) { :root { font-size: 34px; } }
   * { box-sizing: border-box; }
   body { margin: 0; background: #0b1220; color: #e6edf7; font-family: system-ui, "Segoe UI", Roboto, Arial, sans-serif; line-height: 1.35; }
   header { display: flex; justify-content: space-between; align-items: center; background: #14305c; padding: .5rem 1.2rem; }
@@ -25,7 +24,7 @@
   input[type=text]:focus { outline: 4px solid #ffd54a; }
   #meldung { margin: 0; padding: .4rem 1.2rem; background: #4a3b10; color: #ffe08a; display: none; }
   main { display: grid; grid-template-columns: 1fr; padding: 0; }
-  @media (min-width: 1100px) {
+  @media (min-width: 700px) {
     main { grid-template-columns: 1fr 1fr; }
     main .spalte + .spalte { border-left: 1px solid #243653; }
   }
@@ -293,7 +292,7 @@
 
   // gemeinsames Gerüst: Achsen, Gitter, Beschriftung; liefert Funktionen für x/y
   function geruest(svg, n, lo, hi, step, marken, einheit) {
-    var W = 1000, H = 330, L = 70, R = 15, T = 12, B = 42;
+    var W = 1000, H = 260, L = 70, R = 15, T = 12, B = 42;
     var pw = W - L - R, ph = H - T - B;
     function x(i) { return L + (i + 0.5) * pw / n; }
     function y(v) { return T + ph - (v - lo) / (hi - lo) * ph; }
@@ -311,9 +310,9 @@
   }
 
   function temperaturGrafik(punkte, marken) {
-    var svg = sv("svg", { viewBox: "0 0 1000 330", role: "img", "aria-label": "Temperaturdiagramm" });
+    var svg = sv("svg", { viewBox: "0 0 1000 260", role: "img", "aria-label": "Temperaturdiagramm" });
     var lo0 = minimum(punkte.map(function (p) { return p.min; })), hi0 = maximum(punkte.map(function (p) { return p.max; }));
-    if (lo0 === null) { svg.appendChild(sv("text", { x: 500, y: 165, "text-anchor": "middle", fill: "#9fb0c8", "font-size": 26 }, "keine Daten")); return svg; }
+    if (lo0 === null) { svg.appendChild(sv("text", { x: 500, y: 130, "text-anchor": "middle", fill: "#9fb0c8", "font-size": 26 }, "keine Daten")); return svg; }
     var s = nice(lo0, hi0, 5), g = geruest(svg, punkte.length, s.lo, s.hi, s.step, marken, "°C");
     var oben = [], unten = [], mitte = [];
     punkte.forEach(function (p, i) {
@@ -329,7 +328,7 @@
   }
 
   function balkenGrafik(werte, marken, farbe, einheit, mindestHoch, label) {
-    var svg = sv("svg", { viewBox: "0 0 1000 330", role: "img", "aria-label": label });
+    var svg = sv("svg", { viewBox: "0 0 1000 260", role: "img", "aria-label": label });
     var hi0 = Math.max(mindestHoch, maximum(werte) || 0), s = nice(0, hi0, 4);
     var g = geruest(svg, werte.length, 0, s.hi, s.step, marken, einheit);
     werte.forEach(function (v, i) {
@@ -545,6 +544,11 @@
   });
 
   // ---------------------------------------------------------- Takt, Uhr, Bildschirm wachhalten
+  function groesse() {
+    document.getElementById("fuss").textContent = "Anzeige: " + window.innerWidth + " × " + window.innerHeight +
+      " Pixel (Seitenpixel) · Pixeldichte " + (window.devicePixelRatio || 1);
+  }
+  window.addEventListener("resize", groesse);
   function tick() {
     var jetzt = Date.now();
     document.getElementById("uhr").textContent = hhmm(jetzt) + " Uhr";
@@ -560,6 +564,7 @@
   }
 
   zeichneInfo("Lade …");
+  groesse();
   tick();
   wachhalten();
   aktualisieren();
