@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src https://api.brightsky.dev https://geocoding-api.open-meteo.com https://api.zippopotam.us https://ipwho.is; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Wetterbericht</title>
+<style>
+  :root { font-size: 15px; }
+  @media (min-width: 1300px) { :root { font-size: 19px; } }
+  @media (min-width: 1700px) { :root { font-size: 24px; } }
+  @media (min-width: 2400px) { :root { font-size: 34px; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0b1220; color: #e6edf7; font-family: system-ui, "Segoe UI", Roboto, Arial, sans-serif; line-height: 1.35; }
+  header { display: flex; justify-content: space-between; align-items: center; background: #14305c; padding: .5rem 1.2rem; }
+  header h1 { margin: 0; font-size: 1.5rem; }
+  header .uhr { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+  .leiste { display: flex; flex-wrap: wrap; align-items: center; padding: .6rem 1.2rem; background: #0f1a2e; border-bottom: 1px solid #243653; }
+  .leiste .info { flex: 1 1 20rem; color: #9fb0c8; margin-right: 1rem; }
+  button { font: inherit; color: #e6edf7; background: #1f3a66; border: 2px solid #3b5b92; border-radius: .5rem; padding: .35rem 1rem; margin: .15rem .3rem .15rem 0; cursor: pointer; }
+  button:hover { background: #2a4d85; }
+  button:focus { outline: 4px solid #ffd54a; outline-offset: 1px; background: #2a4d85; }
+  input[type=text] { font: inherit; color: #0b1220; background: #f4f7fb; border: 2px solid #3b5b92; border-radius: .5rem; padding: .35rem .6rem; width: 16rem; }
+  input[type=text]:focus { outline: 4px solid #ffd54a; }
+  #meldung { margin: 0; padding: .4rem 1.2rem; background: #4a3b10; color: #ffe08a; display: none; }
+  main { display: grid; grid-template-columns: 1fr; padding: 0; }
+  @media (min-width: 1100px) {
+    main { grid-template-columns: 1fr 1fr; }
+    main .spalte + .spalte { border-left: 1px solid #243653; }
+  }
+  .spalte { padding: .8rem 1.2rem; min-width: 0; }
+  h2 { margin: 0 0 .5rem; font-size: 1.15rem; background: #14305c; padding: .25rem .6rem; border-radius: .3rem; }
+  h3 { margin: .9rem 0 .2rem; font-size: 1rem; color: #cfd9ea; }
+  .kacheln { display: flex; flex-wrap: wrap; margin: 0 -.3rem .4rem; }
+  .kachel { flex: 1 1 8rem; background: #14213a; border: 1px solid #243653; border-radius: .5rem; padding: .4rem .7rem; margin: .3rem; }
+  .kachel .k { color: #9fb0c8; font-size: .8rem; }
+  .kachel .w { font-size: 1.45rem; white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .kachel .z { color: #9fb0c8; font-size: .8rem; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th { text-align: right; color: #9fb0c8; font-weight: 600; border-bottom: 2px solid #3b5b92; padding: .2rem .4rem; font-size: .85rem; }
+  td { text-align: right; padding: .2rem .4rem; border-bottom: 1px solid #1c2c48; }
+  th:first-child, td:first-child, th.l, td.l { text-align: left; }
+  svg { display: block; width: 100%; height: auto; }
+  td svg { width: 7rem; height: auto; }
+  .voll { padding: .8rem 1.2rem 1.5rem; border-top: 1px solid #243653; overflow-x: auto; }
+  footer { padding: .5rem 1.2rem 1rem; color: #7f90aa; font-size: .85rem; }
+  #dialog { display: none; position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: rgba(5,10,20,.88); z-index: 10; overflow: auto; }
+  #dialog .box { max-width: 46rem; margin: 2rem auto; background: #14213a; border: 2px solid #3b5b92; border-radius: .8rem; padding: 1rem 1.4rem 1.2rem; }
+  #dialog h2 { background: none; padding: 0; }
+  .ziffern { display: flex; margin: .4rem 0; }
+  .ziffer { text-align: center; margin-right: .5rem; }
+  .ziffer button { display: block; width: 3rem; margin: .2rem 0; padding: .2rem 0; }
+  .ziffer .z { font-size: 2rem; font-variant-numeric: tabular-nums; }
+  #dlgstatus { min-height: 1.5rem; color: #ffe08a; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="titel">Wetterbericht</h1>
+  <div class="uhr" id="uhr"></div>
+</header>
+<div class="leiste">
+  <div class="info" id="info">Lade …</div>
+  <div>
+    <button id="bOrt" type="button">Ort ändern (o)</button>
+    <button id="bAuto" type="button">Aktueller Standort (a)</button>
+    <button id="bNeu" type="button">Aktualisieren (r)</button>
+  </div>
+</div>
+<p id="meldung"></p>
+<main id="haupt">
+  <div class="spalte" id="links"></div>
+  <div class="spalte" id="rechts"></div>
+</main>
+<div class="voll" id="stationen"></div>
+<footer id="fuss"></footer>
+
+<div id="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgtitel">
+  <div class="box">
+    <h2 id="dlgtitel">Ort wählen</h2>
+    <div>
+      <input id="suche" type="text" maxlength="60" placeholder="Ortsname oder PLZ" autocomplete="off">
+      <button id="bSuche" type="button">Suchen</button>
+    </div>
+    <h3>oder Postleitzahl mit der Fernbedienung einstellen</h3>
+    <div class="ziffern" id="ziffern"></div>
+    <button id="bPlz" type="button">PLZ suchen</button>
+    <h3>Zuletzt benutzt</h3>
+    <div id="verlauf"></div>
+    <p id="dlgstatus"></p>
+    <button id="bZu" type="button">Schließen (Esc)</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+(function () {
+  var API = "https://api.brightsky.dev";
+  var TZ = "Europe/Berlin";
+  var INTERVALL = 30 * 60 * 1000;
+  var RETRY = 2 * 60 * 1000;
+  var SCHLUESSEL = "wetterTV";
+  var NS = "http://www.w3.org/2000/svg";
+
+  // ---------------------------------------------------------- Hilfsfunktionen
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined && text !== null) e.textContent = String(text);
+    return e;
+  }
+  function sv(tag, attrs, text) {
+    var e = document.createElementNS(NS, tag);
+    for (var k in attrs) if (Object.prototype.hasOwnProperty.call(attrs, k)) e.setAttribute(k, String(attrs[k]));
+    if (text !== undefined) e.textContent = String(text);
+    return e;
+  }
+  function leeren(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+  function num(v) { return (typeof v === "number" && isFinite(v)) ? v : null; }
+  function fmt(v, d) { return v === null || v === undefined ? "–" : v.toFixed(d === undefined ? 1 : d).replace(".", ","); }
+  function mittel(a) { var x = a.filter(function (v) { return v !== null; }); return x.length ? x.reduce(function (s, v) { return s + v; }, 0) / x.length : null; }
+  function minimum(a) { var x = a.filter(function (v) { return v !== null; }); return x.length ? Math.min.apply(null, x) : null; }
+  function maximum(a) { var x = a.filter(function (v) { return v !== null; }); return x.length ? Math.max.apply(null, x) : null; }
+  function summe(a) { return a.reduce(function (s, v) { return s + (v || 0); }, 0); }
+  function titel(s) {
+    return String(s).toLowerCase().replace(/(^|[\s\-\/.(])([a-zäöüß])/g, function (m, a, b) { return a + b.toUpperCase(); });
+  }
+
+  var teilFmt = new Intl.DateTimeFormat("de-DE", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false, weekday: "short" });
+  function berlin(ms) {
+    var p = {};
+    teilFmt.formatToParts(new Date(ms)).forEach(function (x) { p[x.type] = x.value; });
+    return { datum: p.year + "-" + p.month + "-" + p.day, stunde: (parseInt(p.hour, 10) % 24), minute: p.minute,
+             tag: p.day, monat: p.month, wtag: String(p.weekday).replace(".", "") };
+  }
+  function hhmm(ms) { var b = berlin(ms); return ("0" + b.stunde).slice(-2) + ":" + b.minute; }
+
+  function holen(url) {
+    var ctl = ("AbortController" in window) ? new AbortController() : null;
+    var timer = setTimeout(function () { if (ctl) ctl.abort(); }, 20000);
+    return fetch(url, { cache: "no-store", referrerPolicy: "no-referrer", credentials: "omit", signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { clearTimeout(timer); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); },
+            function (e) { clearTimeout(timer); throw e; });
+  }
+  function query(o) {
+    return Object.keys(o).map(function (k) { return encodeURIComponent(k) + "=" + encodeURIComponent(o[k]); }).join("&");
+  }
+
+  // ---------------------------------------------------------- Zustand
+  var STANDARD = { name: "Berlin", lat: 52.52, lon: 13.405, radius: 50, auto: true, verlauf: [] };
+  var zustand = laden();
+  var daten = null;
+  var naechste = 0, laeuft = false, meldungText = "";
+
+  function ortOk(o) {
+    return o && typeof o.name === "string" && num(o.lat) !== null && num(o.lon) !== null &&
+           Math.abs(o.lat) <= 90 && Math.abs(o.lon) <= 180;
+  }
+  function laden() {
+    var z = JSON.parse(JSON.stringify(STANDARD));
+    try {
+      var r = JSON.parse(localStorage.getItem(SCHLUESSEL) || "null");
+      if (r && ortOk(r)) {
+        z.name = r.name.slice(0, 60); z.lat = r.lat; z.lon = r.lon;
+        z.auto = r.auto !== false;
+        z.verlauf = (Array.isArray(r.verlauf) ? r.verlauf : []).filter(ortOk).slice(0, 6)
+          .map(function (o) { return { name: o.name.slice(0, 60), lat: o.lat, lon: o.lon }; });
+      }
+    } catch (e) { /* Speicher nicht verfügbar: Standardwerte */ }
+    return z;
+  }
+  function speichern() { try { localStorage.setItem(SCHLUESSEL, JSON.stringify(zustand)); } catch (e) {} }
+  function merken() {
+    var o = { name: zustand.name, lat: zustand.lat, lon: zustand.lon };
+    zustand.verlauf = [o].concat(zustand.verlauf.filter(function (v) { return v.name !== o.name; })).slice(0, 6);
+  }
+
+  // ---------------------------------------------------------- Datenabruf
+  function standortIP() {
+    return holen("https://ipwho.is/?fields=success,city,latitude,longitude").then(function (r) {
+      if (!r || !r.success || num(r.latitude) === null || num(r.longitude) === null) throw new Error("Standort nicht ermittelbar");
+      return { name: String(r.city || "Aktueller Standort").slice(0, 60), lat: r.latitude, lon: r.longitude };
+    });
+  }
+
+  function ortSuchen(eingabe) {
+    eingabe = String(eingabe || "").trim().slice(0, 60);
+    if (!eingabe) return Promise.resolve(null);
+    if (/^\d{5}$/.test(eingabe)) {
+      return holen("https://api.zippopotam.us/de/" + eingabe).then(function (r) {
+        var p = r && r.places && r.places[0];
+        if (!p) return null;
+        var o = { name: String(p["place name"]).slice(0, 50) + " (" + eingabe + ")", lat: parseFloat(p.latitude), lon: parseFloat(p.longitude) };
+        return ortOk(o) ? o : null;
+      }, function () { return null; });
+    }
+    return holen("https://geocoding-api.open-meteo.com/v1/search?" + query({ name: eingabe, count: 1, language: "de" })).then(function (r) {
+      var p = r && r.results && r.results[0];
+      if (!p) return null;
+      var o = { name: String(p.name).slice(0, 60), lat: p.latitude, lon: p.longitude };
+      return ortOk(o) ? o : null;
+    }, function () { return null; });
+  }
+
+  function stundenwert(w) {
+    return { t: Date.parse(w.timestamp), temp: num(w.temperature), regen: num(w.precipitation), wind: num(w.wind_speed),
+             boe: num(w.wind_gust_speed), richt: num(w.wind_direction), wahr: num(w.precipitation_probability),
+             icon: typeof w.icon === "string" ? w.icon : null };
+  }
+
+  function stationenFinden() {
+    return holen(API + "/sources?" + query({ lat: zustand.lat, lon: zustand.lon, max_dist: Math.round(zustand.radius * 1000) })).then(function (r) {
+      var grenze = Date.now() - 3 * 24 * 3600 * 1000, best = {};
+      (r.sources || []).forEach(function (s) {
+        if (s.observation_type !== "current" || !s.dwd_station_id) return;
+        if (Date.parse(s.last_record) < grenze) return;
+        var id = String(s.dwd_station_id);
+        if (!/^[A-Za-z0-9]{1,10}$/.test(id)) return;
+        if (!best[id] || s.distance < best[id].distance) best[id] = s;
+      });
+      return Object.keys(best).map(function (k) { return best[k]; })
+        .sort(function (a, b) { return a.distance - b.distance; }).slice(0, 25);
+    });
+  }
+
+  function sammeln() {
+    var jetzt = Date.now(), fehler = [];
+    var stationenP = stationenFinden().then(function (liste) {
+      return Promise.all(liste.map(function (s) {
+        return holen(API + "/weather?" + query({
+          dwd_station_id: s.dwd_station_id,
+          date: new Date(jetzt - 24 * 3600 * 1000).toISOString(),
+          last_date: new Date(jetzt).toISOString(), tz: TZ
+        })).then(function (r) {
+          return { id: s.dwd_station_id, name: titel(s.station_name || "?"), km: s.distance / 1000,
+                   werte: (r.weather || []).map(stundenwert).filter(function (w) { return isFinite(w.t); }) };
+        }, function (e) { fehler.push(String(s.station_name) + ": " + e.message); return null; });
+      }));
+    }).then(function (l) { return l.filter(function (x) { return x && x.werte.length; }); });
+
+    var start = Math.floor(jetzt / 3600000) * 3600000;
+    var vorhersageP = holen(API + "/weather?" + query({
+      lat: zustand.lat, lon: zustand.lon, date: new Date(start).toISOString(),
+      last_date: new Date(start + 7 * 24 * 3600 * 1000).toISOString(), tz: TZ
+    })).then(function (r) {
+      return (r.weather || []).map(stundenwert).filter(function (w) { return isFinite(w.t) && w.t >= start; });
+    }, function (e) { fehler.push("Vorhersage: " + e.message); return []; });
+
+    return Promise.all([stationenP, vorhersageP]).then(function (res) {
+      return { abgerufen: jetzt, ort: { name: zustand.name, lat: zustand.lat, lon: zustand.lon, radius: zustand.radius },
+               stationen: res[0], vorhersage: res[1], fehler: fehler };
+    });
+  }
+
+  function aktualisieren() {
+    if (laeuft) return;
+    laeuft = true;
+    meldungText = "";
+    zeichneInfo("Lade Daten …");
+    var vorher = zustand.auto ? standortIP().then(function (o) {
+      zustand.name = o.name; zustand.lat = o.lat; zustand.lon = o.lon; speichern();
+    }, function (e) { meldungText = "Standorterkennung fehlgeschlagen (" + e.message + ") – nutze " + zustand.name + "."; }) : Promise.resolve();
+    vorher.then(sammeln).then(function (d) {
+      daten = d;
+      try { localStorage.setItem(SCHLUESSEL + "-daten", JSON.stringify(d)); } catch (e) {}
+      naechste = Date.now() + INTERVALL;
+    }).catch(function (e) {
+      if (!daten) { try { daten = JSON.parse(localStorage.getItem(SCHLUESSEL + "-daten") || "null"); } catch (x) {} }
+      meldungText = "Abruf fehlgeschlagen (" + e.message + ") – zeige zwischengespeicherte Daten. Neuer Versuch in 2 Minuten.";
+      naechste = Date.now() + RETRY;
+    }).then(function () {
+      laeuft = false;
+      zeichnen();
+    });
+  }
+
+  // ---------------------------------------------------------- Diagramme (SVG)
+  var ICON = {
+    "clear-day": ["sonnig", "#ffd54a"], "clear-night": ["klar", "#8fd3ff"], "partly-cloudy-day": ["heiter", "#ffd54a"],
+    "partly-cloudy-night": ["wolkig", "#8fd3ff"], "cloudy": ["bedeckt", "#c3cddd"], "fog": ["Nebel", "#c3cddd"],
+    "wind": ["windig", "#7fe0a0"], "rain": ["Regen", "#6fb1ff"], "sleet": ["Schneeregen", "#8fd3ff"],
+    "snow": ["Schnee", "#d6f1ff"], "hail": ["Hagel", "#8fd3ff"], "thunderstorm": ["Gewitter", "#e39bff"]
+  };
+  var RICHT = ["N", "NO", "O", "SO", "S", "SW", "W", "NW"];
+  function richtung(g) { return g === null ? "–" : RICHT[Math.round(g / 45) % 8]; }
+
+  function nice(lo, hi, anzahl) {
+    var span = Math.max(hi - lo, 0.5), roh = span / anzahl, mag = Math.pow(10, Math.floor(Math.log(roh) / Math.LN10));
+    var f = roh / mag, step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * mag;
+    return { lo: Math.floor(lo / step) * step, hi: Math.ceil(hi / step) * step, step: step };
+  }
+
+  // gemeinsames Gerüst: Achsen, Gitter, Beschriftung; liefert Funktionen für x/y
+  function geruest(svg, n, lo, hi, step, marken, einheit) {
+    var W = 1000, H = 330, L = 70, R = 15, T = 12, B = 42;
+    var pw = W - L - R, ph = H - T - B;
+    function x(i) { return L + (i + 0.5) * pw / n; }
+    function y(v) { return T + ph - (v - lo) / (hi - lo) * ph; }
+    svg.appendChild(sv("rect", { x: L, y: T, width: pw, height: ph, fill: "#0f1a2e" }));
+    for (var v = lo; v <= hi + step / 2; v += step) {
+      svg.appendChild(sv("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: v === 0 && lo < 0 ? "#6c86b3" : "#243653", "stroke-width": v === 0 && lo < 0 ? 2 : 1 }));
+      svg.appendChild(sv("text", { x: L - 8, y: y(v) + 7, "text-anchor": "end", fill: "#9fb0c8", "font-size": 22 }, fmt(v, step < 1 ? 1 : 0)));
+    }
+    marken.forEach(function (m) {
+      if (m.linie) svg.appendChild(sv("line", { x1: x(m.i) - pw / n / 2, x2: x(m.i) - pw / n / 2, y1: T, y2: T + ph, stroke: "#2c4166", "stroke-width": 1 }));
+      svg.appendChild(sv("text", { x: m.linie ? x(m.i) - pw / n / 2 + 6 : x(m.i), y: H - 12, "text-anchor": m.linie ? "start" : "middle", fill: "#9fb0c8", "font-size": 22 }, m.text));
+    });
+    svg.appendChild(sv("text", { x: L, y: T + 22, fill: "#6f819c", "font-size": 20, dx: 8 }, einheit));
+    return { x: x, y: y, bw: pw / n, base: y(Math.max(lo, 0)) };
+  }
+
+  function temperaturGrafik(punkte, marken) {
+    var svg = sv("svg", { viewBox: "0 0 1000 330", role: "img", "aria-label": "Temperaturdiagramm" });
+    var lo0 = minimum(punkte.map(function (p) { return p.min; })), hi0 = maximum(punkte.map(function (p) { return p.max; }));
+    if (lo0 === null) { svg.appendChild(sv("text", { x: 500, y: 165, "text-anchor": "middle", fill: "#9fb0c8", "font-size": 26 }, "keine Daten")); return svg; }
+    var s = nice(lo0, hi0, 5), g = geruest(svg, punkte.length, s.lo, s.hi, s.step, marken, "°C");
+    var oben = [], unten = [], mitte = [];
+    punkte.forEach(function (p, i) {
+      if (p.avg === null) return;
+      oben.push(g.x(i) + "," + g.y(p.max)); unten.unshift(g.x(i) + "," + g.y(p.min)); mitte.push(g.x(i) + "," + g.y(p.avg));
+    });
+    svg.appendChild(sv("polygon", { points: oben.concat(unten).join(" "), fill: "#ff6b5e", "fill-opacity": 0.22 }));
+    svg.appendChild(sv("polyline", { points: mitte.join(" "), fill: "none", stroke: "#ff6b5e", "stroke-width": 4, "stroke-linejoin": "round" }));
+    if (punkte.length <= 30) punkte.forEach(function (p, i) {
+      if (p.avg !== null) svg.appendChild(sv("circle", { cx: g.x(i), cy: g.y(p.avg), r: 5, fill: "#ff6b5e" }));
+    });
+    return svg;
+  }
+
+  function balkenGrafik(werte, marken, farbe, einheit, mindestHoch, label) {
+    var svg = sv("svg", { viewBox: "0 0 1000 330", role: "img", "aria-label": label });
+    var hi0 = Math.max(mindestHoch, maximum(werte) || 0), s = nice(0, hi0, 4);
+    var g = geruest(svg, werte.length, 0, s.hi, s.step, marken, einheit);
+    werte.forEach(function (v, i) {
+      if (v === null) return;
+      var h = g.base - g.y(v);
+      if (h < 0.5) return;
+      svg.appendChild(sv("rect", { x: g.x(i) - g.bw / 2 + Math.min(1, g.bw * .08), y: g.y(v), width: Math.max(1, g.bw - Math.min(2, g.bw * .16)), height: h, fill: farbe }));
+    });
+    return svg;
+  }
+
+  function sparkline(werte) {
+    var svg = sv("svg", { viewBox: "0 0 120 30", width: 120, height: 30, role: "img", "aria-label": "Verlauf" });
+    var ok = werte.filter(function (v) { return v !== null; });
+    if (ok.length < 2) return svg;
+    var lo = Math.min.apply(null, ok), hi = Math.max.apply(null, ok), sp = (hi - lo) || 1, pts = [];
+    werte.forEach(function (v, i) { if (v !== null) pts.push((2 + i * 116 / (werte.length - 1)) + "," + (28 - (v - lo) / sp * 26)); });
+    svg.appendChild(sv("polyline", { points: pts.join(" "), fill: "none", stroke: "#ff6b5e", "stroke-width": 2 }));
+    return svg;
+  }
+
+  // ---------------------------------------------------------- Zeichnen
+  function abschnitt(parent, text, svgOder) {
+    parent.appendChild(el("h3", null, text));
+    parent.appendChild(svgOder);
+  }
+
+  function kachel(k, w, z) {
+    var d = el("div", "kachel");
+    d.appendChild(el("div", "k", k)); d.appendChild(el("div", "w", w)); d.appendChild(el("div", "z", z));
+    return d;
+  }
+
+  function stundenGruppen() {
+    var je = {};
+    daten.stationen.forEach(function (s) { s.werte.forEach(function (w) { (je[w.t] = je[w.t] || []).push(w); }); });
+    var zeiten = Object.keys(je).map(Number).sort(function (a, b) { return a - b; }).slice(-24);
+    return { zeiten: zeiten, je: je };
+  }
+  function feld(liste, k) { return liste.map(function (w) { return w[k]; }).filter(function (v) { return v !== null; }); }
+
+  function zeichneAktuell(p) {
+    leeren(p);
+    p.appendChild(el("h2", null, "Aktuell – Stationen im Umkreis von " + daten.ort.radius + " km"));
+    if (!daten.stationen.length) { p.appendChild(el("p", null, "Keine Stationen mit aktuellen Daten gefunden.")); return; }
+    var g = stundenGruppen(), letzte = g.je[g.zeiten[g.zeiten.length - 1]];
+    var tJetzt = feld(letzte, "temp"), wJetzt = feld(letzte, "wind");
+    var alle = [].concat.apply([], g.zeiten.map(function (t) { return g.je[t]; }));
+    var tAlle = feld(alle, "temp"), boe = feld(alle, "boe");
+    var regenSumme = daten.stationen.map(function (s) { return summe(s.werte.slice(-24).map(function (w) { return w.regen; })); });
+    var k = el("div", "kacheln");
+    k.appendChild(kachel("Temperatur jetzt", fmt(mittel(tJetzt)) + " °C", "Spanne " + fmt(minimum(tJetzt)) + " … " + fmt(maximum(tJetzt))));
+    k.appendChild(kachel("Letzte 24 h", fmt(minimum(tAlle)) + " … " + fmt(maximum(tAlle)), "Min … Max in °C"));
+    k.appendChild(kachel("Niederschlag 24 h", fmt(mittel(regenSumme)) + " mm", "Maximum " + fmt(maximum(regenSumme)) + " mm"));
+    k.appendChild(kachel("Wind jetzt", fmt(mittel(wJetzt), 0) + " km/h", "stärkste Böe 24 h: " + fmt(maximum(boe), 0) + " km/h"));
+    p.appendChild(k);
+
+    var marken = g.zeiten.map(function (t, i) { return { i: i, h: berlin(t).stunde }; })
+      .filter(function (m) { return m.h % 3 === 0; }).map(function (m) { return { i: m.i, text: ("0" + m.h).slice(-2), linie: false }; });
+    var tp = g.zeiten.map(function (t) { var x = feld(g.je[t], "temp"); return { min: minimum(x), max: maximum(x), avg: mittel(x) }; });
+    abschnitt(p, "Temperatur °C (Linie = Mittel aller Stationen, Fläche = Spanne)", temperaturGrafik(tp, marken));
+    var rg = g.zeiten.map(function (t) { return mittel(feld(g.je[t], "regen")); });
+    abschnitt(p, "Niederschlag mm/h (Ø, Summe " + fmt(summe(rg)) + " mm)", balkenGrafik(rg, marken, "#4f9bff", "mm/h", 1, "Niederschlag"));
+    var wd = g.zeiten.map(function (t) { return mittel(feld(g.je[t], "wind")); });
+    abschnitt(p, "Wind km/h (Ø aller Stationen)", balkenGrafik(wd, marken, "#5fd58a", "km/h", 20, "Wind"));
+  }
+
+  function vorhersageTage() {
+    var tage = {}, reihenfolge = [];
+    daten.vorhersage.forEach(function (w) {
+      var b = berlin(w.t);
+      if (!tage[b.datum]) { tage[b.datum] = { b: b, ws: [] }; reihenfolge.push(b.datum); }
+      tage[b.datum].ws.push({ w: w, h: b.stunde });
+    });
+    return reihenfolge.map(function (d) {
+      var t = tage[d], ws = t.ws.map(function (x) { return x.w; });
+      var tags = t.ws.filter(function (x) { return x.h >= 7 && x.h <= 20; }).map(function (x) { return x.w; });
+      if (!tags.length) tags = ws;
+      var cnt = {}, best = null;
+      tags.forEach(function (w) { if (w.icon) { cnt[w.icon] = (cnt[w.icon] || 0) + 1; if (best === null || cnt[w.icon] > cnt[best]) best = w.icon; } });
+      return { b: t.b, icon: best, tmin: minimum(feld(ws, "temp")), tmax: maximum(feld(ws, "temp")), regen: summe(feld(ws, "regen")),
+               wahr: maximum(feld(ws, "wahr")), wind: maximum(feld(ws, "wind")), boe: maximum(feld(ws, "boe")) };
+    });
+  }
+
+  function zeichneVorhersage(p) {
+    leeren(p);
+    p.appendChild(el("h2", null, "Vorhersage – nächste 7 Tage"));
+    var tage = vorhersageTage();
+    if (!tage.length) { p.appendChild(el("p", null, "Keine Vorhersage verfügbar.")); return; }
+    var tab = el("table"), kopf = el("tr");
+    [["Tag", "l"], ["Wetter", "l"], ["Min °C"], ["Max °C"], ["mm"], ["Regen"], ["Wind"], ["Böen"]].forEach(function (h) { kopf.appendChild(el("th", h[1] || null, h[0])); });
+    var th = el("thead"); th.appendChild(kopf); tab.appendChild(th);
+    var tb = el("tbody");
+    tage.forEach(function (t) {
+      var r = el("tr"), ic = ICON[t.icon] || ["–", "#c3cddd"];
+      r.appendChild(el("td", null, t.b.wtag + " " + t.b.tag + "." + t.b.monat + "."));
+      var w = el("td", "l", ic[0]); w.style.color = ic[1]; r.appendChild(w);
+      r.appendChild(el("td", null, fmt(t.tmin))); r.appendChild(el("td", null, fmt(t.tmax)));
+      r.appendChild(el("td", null, fmt(t.regen))); r.appendChild(el("td", null, t.wahr === null ? "–" : Math.round(t.wahr) + " %"));
+      r.appendChild(el("td", null, fmt(t.wind, 0))); r.appendChild(el("td", null, fmt(t.boe, 0)));
+      tb.appendChild(r);
+    });
+    tab.appendChild(tb); p.appendChild(tab);
+    p.appendChild(el("div", "z", "mm = Niederschlag · Regen = Wahrscheinlichkeit · Wind und Böen in km/h")).style.cssText = "color:#7f90aa;font-size:.8rem;margin-top:.2rem";
+
+    var v = daten.vorhersage, marken = [];
+    v.forEach(function (w, i) { var b = berlin(w.t); if (b.stunde === 0) marken.push({ i: i, text: b.wtag + " " + b.tag, linie: true }); });
+    var tp = v.map(function (w) { return { min: w.temp, max: w.temp, avg: w.temp }; });
+    abschnitt(p, "Temperatur °C – Vorhersage", temperaturGrafik(tp, marken));
+    abschnitt(p, "Niederschlag mm/h – Vorhersage (Summe " + fmt(summe(tage.map(function (t) { return t.regen; }))) + " mm)",
+      balkenGrafik(v.map(function (w) { return w.regen; }), marken, "#4f9bff", "mm/h", 1, "Niederschlag Vorhersage"));
+    abschnitt(p, "Wind km/h – Vorhersage", balkenGrafik(v.map(function (w) { return w.wind; }), marken, "#5fd58a", "km/h", 20, "Wind Vorhersage"));
+  }
+
+  function zeichneStationen(p) {
+    leeren(p);
+    if (!daten.stationen.length) return;
+    p.appendChild(el("h2", null, "Stationen (aktuellste Stunde)"));
+    var g = stundenGruppen(), tab = el("table"), kopf = el("tr");
+    [["Station", "l"], ["km"], ["Temp °C"], ["Regen mm/h"], ["Wind km/h"], ["Richtung"], ["Temperaturverlauf 24 h", "l"]].forEach(function (h) { kopf.appendChild(el("th", h[1] || null, h[0])); });
+    var th = el("thead"); th.appendChild(kopf); tab.appendChild(th);
+    var tb = el("tbody");
+    daten.stationen.forEach(function (s) {
+      var w = s.werte[s.werte.length - 1] || {}, r = el("tr"), nach = {};
+      s.werte.forEach(function (x) { nach[x.t] = x.temp; });
+      r.appendChild(el("td", null, s.name)); r.appendChild(el("td", null, fmt(s.km)));
+      r.appendChild(el("td", null, fmt(w.temp === undefined ? null : w.temp))); r.appendChild(el("td", null, fmt(w.regen === undefined ? null : w.regen)));
+      r.appendChild(el("td", null, fmt(w.wind === undefined ? null : w.wind))); r.appendChild(el("td", null, richtung(w.richt === undefined ? null : w.richt)));
+      var sp = el("td", "l"); sp.appendChild(sparkline(g.zeiten.map(function (t) { return nach[t] === undefined ? null : nach[t]; }))); r.appendChild(sp);
+      tb.appendChild(r);
+    });
+    tab.appendChild(tb); p.appendChild(tab);
+  }
+
+  function zeichneInfo(text) {
+    document.getElementById("titel").textContent = "Wetterbericht " + zustand.name;
+    document.getElementById("info").textContent = text;
+  }
+
+  function zeichnen() {
+    var m = document.getElementById("meldung");
+    var texte = [];
+    if (meldungText) texte.push(meldungText);
+    if (daten && daten.fehler && daten.fehler.length) texte.push("Nicht abrufbar: " + daten.fehler.join("; "));
+    m.textContent = texte.join("  ·  "); m.style.display = texte.length ? "block" : "none";
+    if (!daten) { zeichneInfo("Keine Daten verfügbar."); return; }
+    document.getElementById("titel").textContent = "Wetterbericht " + daten.ort.name;
+    document.getElementById("info").textContent = "Stand " + hhmm(daten.abgerufen) + " Uhr · " + daten.stationen.length +
+      " Stationen (DWD via Bright Sky) · nächste Aktualisierung " + hhmm(naechste) + " Uhr";
+    zeichneAktuell(document.getElementById("links"));
+    zeichneVorhersage(document.getElementById("rechts"));
+    zeichneStationen(document.getElementById("stationen"));
+  }
+
+  // ---------------------------------------------------------- Ortsdialog
+  var dlg = document.getElementById("dialog"), ziffern = [4, 9, 0, 0, 0];
+  function dlgStatus(t) { document.getElementById("dlgstatus").textContent = t || ""; }
+
+  function ziffernBauen() {
+    var c = document.getElementById("ziffern"); leeren(c);
+    ziffern.forEach(function (z, i) {
+      var s = el("div", "ziffer"), auf = el("button", null, "▲"), ab = el("button", null, "▼");
+      auf.type = ab.type = "button";
+      auf.setAttribute("aria-label", "Ziffer " + (i + 1) + " erhöhen"); ab.setAttribute("aria-label", "Ziffer " + (i + 1) + " verringern");
+      auf.onclick = function () { ziffern[i] = (ziffern[i] + 1) % 10; ziffernBauen(); c.children[i].children[0].focus(); };
+      ab.onclick = function () { ziffern[i] = (ziffern[i] + 9) % 10; ziffernBauen(); c.children[i].children[2].focus(); };
+      s.appendChild(auf); s.appendChild(el("div", "z", z)); s.appendChild(ab); c.appendChild(s);
+    });
+  }
+  function verlaufBauen() {
+    var c = document.getElementById("verlauf"); leeren(c);
+    if (!zustand.verlauf.length) c.appendChild(el("span", null, "noch keine"));
+    zustand.verlauf.forEach(function (o) {
+      var b = el("button", null, o.name); b.type = "button";
+      b.onclick = function () { ortSetzen(o); };
+      c.appendChild(b);
+    });
+  }
+  function dialogOeffnen() {
+    ziffernBauen(); verlaufBauen(); dlgStatus("");
+    dlg.style.display = "block";
+    document.getElementById("suche").focus();
+  }
+  function dialogSchliessen() { dlg.style.display = "none"; document.getElementById("bOrt").focus(); }
+  function ortSetzen(o) {
+    zustand.name = o.name; zustand.lat = o.lat; zustand.lon = o.lon; zustand.auto = false;
+    merken(); speichern(); dialogSchliessen(); naechste = 0; laeuft = false; aktualisieren();
+  }
+  function suchen(eingabe) {
+    dlgStatus("Suche …");
+    ortSuchen(eingabe).then(function (o) {
+      if (!o) { dlgStatus("„" + String(eingabe).slice(0, 40) + "“ nicht gefunden."); return; }
+      ortSetzen(o);
+    });
+  }
+  document.getElementById("bSuche").onclick = function () { suchen(document.getElementById("suche").value); };
+  document.getElementById("suche").onkeydown = function (e) { if (e.key === "Enter") suchen(this.value); };
+  document.getElementById("bPlz").onclick = function () { suchen(ziffern.join("")); };
+  document.getElementById("bZu").onclick = dialogSchliessen;
+  document.getElementById("bOrt").onclick = dialogOeffnen;
+  document.getElementById("bAuto").onclick = function () { zustand.auto = true; speichern(); naechste = 0; aktualisieren(); };
+  document.getElementById("bNeu").onclick = function () { aktualisieren(); };
+
+  document.addEventListener("keydown", function (e) {
+    var inDialog = dlg.style.display === "block", tippt = e.target && e.target.tagName === "INPUT";
+    if (e.key === "Escape" || e.key === "Backspace" && inDialog && !tippt) { if (inDialog) { e.preventDefault(); dialogSchliessen(); } return; }
+    if (inDialog || tippt || e.ctrlKey || e.altKey || e.metaKey) return;
+    var k = String(e.key).toLowerCase();
+    if (k === "o") dialogOeffnen();
+    else if (k === "a") document.getElementById("bAuto").click();
+    else if (k === "r") aktualisieren();
+  });
+
+  // ---------------------------------------------------------- Takt, Uhr, Bildschirm wachhalten
+  function tick() {
+    var jetzt = Date.now();
+    document.getElementById("uhr").textContent = hhmm(jetzt) + " Uhr";
+    if (!laeuft && naechste && jetzt >= naechste) aktualisieren();   // greift auch nach Standby sofort
+  }
+  setInterval(tick, 1000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { tick(); wachhalten(); } });
+  var sperre = null;
+  function wachhalten() {
+    try {
+      if (navigator.wakeLock && navigator.wakeLock.request) navigator.wakeLock.request("screen").then(function (s) { sperre = s; }, function () {});
+    } catch (e) {}
+  }
+
+  zeichneInfo("Lade …");
+  tick();
+  wachhalten();
+  aktualisieren();
+})();
+</script>
+</body>
+</html>
