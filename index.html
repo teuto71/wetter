@@ -11,7 +11,8 @@
   @media (max-width: 850px) { :root { font-size: 11px; } }
   @media (min-width: 2600px) { :root { font-size: 34px; } }
   * { box-sizing: border-box; }
-  body { margin: 0; background: #0b1220; color: #e6edf7; font-family: system-ui, "Segoe UI", Roboto, Arial, sans-serif; line-height: 1.35; }
+  body { margin: 0; padding: var(--ry, 3vh) var(--rx, 4vw); background: #0b1220; color: #e6edf7; font-family: system-ui, "Segoe UI", Roboto, Arial, sans-serif; line-height: 1.35; }
+  html { background: #0b1220; }
   header { display: flex; justify-content: space-between; align-items: center; background: #14305c; padding: .5rem 1.2rem; }
   header h1 { margin: 0; font-size: 1.5rem; }
   header .uhr { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
@@ -65,6 +66,7 @@
     <button id="bOrt" type="button">Ort ändern (o)</button>
     <button id="bAuto" type="button">Aktueller Standort (a)</button>
     <button id="bNeu" type="button">Aktualisieren (r)</button>
+    <button id="bRand" type="button">Rand: <span id="randwert">3</span> %</button>
   </div>
 </div>
 <p id="meldung"></p>
@@ -544,6 +546,21 @@
   });
 
   // ---------------------------------------------------------- Takt, Uhr, Bildschirm wachhalten
+  // Sicherheitsrand: viele Fernseher schneiden die Bildränder ab (Overscan). Stufen 0-12 %.
+  var randStufe = 3;
+  try { var rs = parseInt(localStorage.getItem(SCHLUESSEL + "-rand"), 10); if (rs >= 0 && rs <= 12) randStufe = rs; } catch (e) {}
+  function randAnwenden() {
+    document.documentElement.style.setProperty("--rx", randStufe + "vw");
+    document.documentElement.style.setProperty("--ry", randStufe + "vh");
+    document.getElementById("randwert").textContent = String(randStufe);
+  }
+  document.getElementById("bRand").onclick = function () {
+    randStufe = randStufe >= 12 ? 0 : randStufe + 1;
+    randAnwenden();
+    try { localStorage.setItem(SCHLUESSEL + "-rand", String(randStufe)); } catch (e) {}
+  };
+  randAnwenden();
+
   function groesse() {
     document.getElementById("fuss").textContent = "Anzeige: " + window.innerWidth + " × " + window.innerHeight +
       " Pixel (Seitenpixel) · Pixeldichte " + (window.devicePixelRatio || 1);
